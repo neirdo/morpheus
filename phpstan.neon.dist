@@ -1,0 +1,30 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 9
+    paths:
+        - src
+        - tests/Fixtures
+    excludePaths:
+        # Migrations call the package's Blueprint macros, which PHPStan can't see.
+        - tests/Fixtures/migrations
+    ignoreErrors:
+        # Same optional-constant idiom as Laravel's SoftDeletes.
+        -
+            identifier: classConstant.notFound
+            message: '#::(GUEST|USER)_ID#'
+            path: src/HasGuestOwnership.php
+        # The models are checked to use HasGuestOwnership before these calls.
+        -
+            identifier: method.notFound
+            message: '#Model::(getGuestIdColumn|getUserIdColumn|userIdFor|newGuestTransferQuery|transferRules)\(\)#'
+            paths:
+                - src/TransferRules.php
+                - src/MergeRules.php
+                - src/Ownership/ModelOwnership.php
+                - src/Transfer/Transferor.php
+        # A trait for applications' test cases; tests/TestCase.php uses it.
+        -
+            identifier: trait.unused
+            path: src/Testing/InteractsWithGuests.php

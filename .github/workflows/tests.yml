@@ -1,0 +1,138 @@
+name: tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5', '8.6']
+        laravel: ['^12.40', '^13.0']
+        stability: [prefer-lowest, prefer-stable]
+        exclude:
+          # Laravel 12 supports PHP up to 8.5.
+          - php: '8.6'
+            laravel: '^12.40'
+          # Laravel 13 runs on PHP 8.6 from 13.32: older session handlers
+          # lack create_sid() and validateId(), which PHP 8.6 warns about.
+          - php: '8.6'
+            laravel: '^13.0'
+        include:
+          - php: '8.6'
+            laravel: '^13.32'
+            stability: prefer-lowest
+          - php: '8.6'
+            laravel: '^13.32'
+            stability: prefer-stable
+
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / ${{ matrix.stability }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - run: composer require "laravel/framework:${{ matrix.laravel }}" --no-interaction --no-update
+
+      # Composer skips versions with security advisories, which would lift the
+      # lowest install above the versions composer.json allows.
+      - if: matrix.stability == 'prefer-lowest'
+        run: composer config audit.block-insecure false
+
+      - run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction
+      - run: vendor/bin/phpunit
+
+  databases:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - db: mysql
+            port: 3306
+          - db: mariadb
+            port: 3307
+          - db: pgsql
+            port: 5432
+          - db: mongodb
+
+    name: ${{ matrix.db }}
+
+    # Only the matrix's database starts; an empty image skips a service.
+    services:
+      mysql:
+        image: ${{ matrix.db == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: yes
+          MYSQL_DATABASE: morpheus_test
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-retries=10
+      mariadb:
+        image: ${{ matrix.db == 'mariadb' && 'mariadb:11' || '' }}
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: yes
+          MARIADB_DATABASE: morpheus_test
+        ports: ['3307:3306']
+        options: --health-cmd="healthcheck.sh --connect" --health-interval=5s --health-retries=10
+      pgsql:
+        image: ${{ matrix.db == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: morpheus_test
+        ports: ['5432:5432']
+        options: --health-cmd=pg_isready --health-interval=5s --health-retries=10
+
+    env:
+      MORPHEUS_TEST_DB_CONNECTION: ${{ matrix.db == 'mongodb' && 'sqlite' || matrix.db }}
+      MORPHEUS_TEST_DB_PORT: ${{ matrix.port }}
+      MORPHEUS_TEST_DB_USERNAME: ${{ matrix.db == 'pgsql' && 'postgres' || 'root' }}
+      MORPHEUS_TEST_DB_PASSWORD: ${{ matrix.db == 'pgsql' && 'secret' || '' }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mongodb
+          coverage: none
+
+      - name: Start a MongoDB replica set
+        if: matrix.db == 'mongodb'
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:8 --replSet rs0 --bind_ip_all
+          until docker exec mongo mongosh --quiet --eval 'db.runCommand({ ping: 1 })' >/dev/null 2>&1; do sleep 1; done
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] })'
+          echo "MORPHEUS_TEST_MONGODB_URI=mongodb://localhost:27017/?replicaSet=rs0&directConnection=true" >> "$GITHUB_ENV"
+
+      - if: matrix.db == 'mongodb'
+        run: composer require --dev mongodb/laravel-mongodb --no-interaction --no-update
+
+      - run: composer update --prefer-dist --no-interaction
+      - run: vendor/bin/phpunit ${{ matrix.db == 'mongodb' && 'tests/Mongo' || '' }}
+
+  quality:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - run: composer update --prefer-dist --no-interaction
+      - run: composer audit --locked
+      - run: vendor/bin/pint --test
+      - run: vendor/bin/phpstan analyse --memory-limit=512M

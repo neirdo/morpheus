@@ -1,0 +1,69 @@
+{
+    "name": "neirdo/morpheus",
+    "description": "Carry guest records over to the user's account when they log in.",
+    "type": "library",
+    "keywords": [
+        "laravel",
+        "guest",
+        "anonymous",
+        "guest-checkout",
+        "cart",
+        "login",
+        "merge",
+        "ownership"
+    ],
+    "homepage": "https://github.com/neirdo/morpheus",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Kestrel",
+            "homepage": "https://github.com/neirdo",
+            "role": "Developer"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/neirdo/morpheus/issues",
+        "source": "https://github.com/neirdo/morpheus",
+        "docs": "https://github.com/neirdo/morpheus/tree/main/docs"
+    },
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^12.40|^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.20",
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^12.5.8"
+    },
+    "suggest": {
+        "mongodb/laravel-mongodb": "Required to use Morpheus with MongoDB."
+    },
+    "autoload": {
+        "psr-4": {
+            "Morpheus\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Morpheus\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "pint",
+        "analyse": "phpstan analyse"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Morpheus\\MorpheusServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
